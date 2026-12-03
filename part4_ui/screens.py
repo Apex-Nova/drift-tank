@@ -82,7 +82,7 @@ class Backdrop:
             surf.blit(dim, (0, 0))
 
 
-def draw_logo(surf, center, now, scale=1.0):
+def draw_logo(surf, center, now, scale=1.0, tagline=True):
     if has_image("logo"):
         logo = get_image("logo")
         k = 430 * scale / logo.get_width()
@@ -91,7 +91,8 @@ def draw_logo(surf, center, now, scale=1.0):
         return
     ui.title_text(surf, "DRIFT", (center[0], center[1] - 34 * scale), int(78 * scale), ui.ACCENT)
     ui.title_text(surf, "TANK", (center[0], center[1] + 40 * scale), int(78 * scale), ui.CORAL, (50, 10, 8))
-    ui.text(surf, "2.5D LOOT BATTLE", (center[0], center[1] + 92 * scale), int(16 * scale), ui.TEXT, anchor="center")
+    if tagline:                                     # store covers may only show the title
+        ui.text(surf, "2.5D LOOT BATTLE", (center[0], center[1] + 92 * scale), int(16 * scale), ui.TEXT, anchor="center")
 
 
 class MainMenu:
@@ -276,7 +277,7 @@ class MapSelect:
 
     def handle_event(self, event):
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
+            if event.key == pygame.K_ESCAPE and not web.IS_WEB:     # Esc leaves fullscreen in browsers
                 self.app.go(MainMenu(self.app))
             elif event.key in (pygame.K_LEFT, pygame.K_a):
                 self.index = (self.index - 1) % 4
@@ -374,7 +375,9 @@ class JoinScreen:
     def __init__(self, app):
         self.app = app
         self.backdrop = app.backdrop()
-        right = W / 2 + 40
+        # Only the apps can see games on the Wi-Fi; the website shows just the room code, centred
+        self.wifi = not web.IS_WEB or web.can_host()
+        right = W / 2 + 40 if self.wifi else W / 2 - 180
         last = app.prefs.get("last_ip", "")
         self.code = ui.TextInput((right, 236, 360, 60), last if web.is_room_code(last) else "", "e.g. 48213",
                                  allowed="0123456789" if web.IS_WEB else "0123456789.", max_len=15)
@@ -507,16 +510,12 @@ class JoinScreen:
         mouse = pygame.mouse.get_pos()
         self.backdrop.draw(surf, darker=True)
         ui.title_text(surf, "JOIN A GAME", (W / 2, 90), 48)
-        # ---- left: games on this Wi-Fi ----
+        # ---- left: games on this Wi-Fi (apps only) ----
         left = pygame.Rect(60, 196, W / 2 - 100, 330)
-        ui.panel(surf, left, alpha=200)
-        ui.text(surf, "GAMES ON YOUR WI-FI", (left.x + 24, left.y + 18), 18, ui.ACCENT)
         self.rows = []
-        if self.finder is None:
-            ui.text(surf, "Wi-Fi games need the Drift Tank app", (left.x + 24, left.y + 70), 16, ui.TEXT, kind="narrow")
-            ui.text(surf, "(Mac, Windows or Android). Here, use a room code.", (left.x + 24, left.y + 100), 16, ui.MUTED,
-                    kind="narrow")
-        else:
+        if self.finder is not None:
+            ui.panel(surf, left, alpha=200)
+            ui.text(surf, "GAMES ON YOUR WI-FI", (left.x + 24, left.y + 18), 18, ui.ACCENT)
             games = self.finder.games()[:4]
             for i, (ip, info) in enumerate(games):
                 rect = pygame.Rect(left.x + 20, left.y + 60 + i * 66, left.w - 40, 58)
@@ -538,7 +537,7 @@ class JoinScreen:
                             kind="narrow")
         # ---- right: room code ----
         right = self.code.rect
-        ui.text(surf, "ROOM CODE  (any network)", (right.x, right.y - 32), 18, ui.ACCENT)
+        ui.text(surf, "ROOM CODE  (any network)" if self.wifi else "ROOM CODE", (right.x, right.y - 32), 18, ui.ACCENT)
         self.code.draw(surf, now)
         if self.keypad:
             for key, rect in self.keypad:
@@ -585,7 +584,7 @@ class SettingsScreen:
 
     def handle_event(self, event):
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
+            if event.key == pygame.K_ESCAPE and not web.IS_WEB:     # Esc leaves fullscreen in browsers
                 self.app.go(MainMenu(self.app))
             elif event.key in (pygame.K_DOWN, pygame.K_s):
                 self.focus = (self.focus + 1) % len(self.rows)

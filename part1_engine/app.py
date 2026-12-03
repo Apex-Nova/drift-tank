@@ -39,6 +39,7 @@ class App:
         assets.preload_web_sounds()
         web.cg_init()                       # CrazyGames SDK (only in the CrazyGames upload)
         self.frames = 0
+        self.cg_started_match = False     # CrazyGames: the first match starts by itself
         assets.set_volume(self.prefs.get("volume", 0.7))
         assets.set_music_volume(self.prefs.get("music", 0.5))
         if self.prefs.get("fullscreen"):
@@ -166,6 +167,14 @@ class App:
             from part3_world.maps import MAPS
             import random
             self.start_game("host", random.choice(MAPS)["id"], bots=0, online=True)
+        elif not self.cg_started_match and game is None and type(self.screen).__name__ == "MainMenu":
+            # CrazyGames wants new players to land in gameplay, not on a menu (and it measures the
+            # load time up to the first gameplay). So the first match vs bots starts by itself;
+            # the countdown shows the controls, and the menu is one click away afterwards.
+            from part3_world.maps import MAPS
+            import random
+            self.start_game("local", random.choice(MAPS)["id"], bots=3, rules=self.prefs.get("rules", "br"))
+        self.cg_started_match = True
 
     def updates_this_frame(self):
         """The game logic is made for exactly 60 updates a second (speeds are 'per update').

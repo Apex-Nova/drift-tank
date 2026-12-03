@@ -131,16 +131,10 @@ def generate(theme_name, seed):
             if r < top_depth[c] or c < left_depth[r] or c + r < corner:
                 q[r][c] = "V"
 
-    # 2. spawn: first free tile near the corner
-    spawn = None
-    for radius in range(3, 12):
-        for r in range(QH):
-            for c in range(QW):
-                if q[r][c] == "." and abs(c - 5) + abs(r - 4) <= radius and spawn is None:
-                    spawn = (c, r)
-        if spawn:
-            break
-    sc, sr = spawn
+    # 2. spawn: the free tile closest to (5, 4) - a few tiles in from the corner, so the
+    #    first thing a player sees is the arena, not the dark map edge
+    _, sr, sc = min((abs(c - 5) + abs(r - 4), r, c) for r in range(QH) for c in range(QW) if q[r][c] == ".")
+    spawn = (sc, sr)
 
     def near_spawn(c, r, dist=3):
         return abs(c - sc) <= dist and abs(r - sr) <= dist

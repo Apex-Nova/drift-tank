@@ -87,6 +87,10 @@ window.dtMusic = window.dtMusic || {
   applyMute() { if (this.a) this.a.muted = !!(window.dtCG && dtCG.muted); }
 };
 
+// pygbag asks "Are you sure you want to navigate away?" when the page is closed. Not wanted on
+// game sites: players should be able to leave or pick another game without a popup.
+window.onbeforeunload = null;
+
 // ---- CrazyGames SDK (only present in the CrazyGames upload, see build_web.sh crazygames) ----
 window.dtCG = window.dtCG || {
   ready: false, env: "", name: "", invite: null, pendingJoin: null, instant: false, muted: false,
