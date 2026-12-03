@@ -337,7 +337,10 @@ def _game_over(game, surf):
         title, color = "IT'S A DRAW!", ui.ACCENT
     else:
         winner = game.find_tank(game.winner) if game.winner else None
-        title = "%s WINS!" % game.label(game.winner).upper() if winner else "NOBODY SURVIVED"
+        if winner and game.local_ids() == [game.winner]:
+            title = "YOU WIN!"                       # the one player at this screen won
+        else:
+            title = "%s WINS!" % game.label(game.winner).upper() if winner else "NOBODY SURVIVED"
         color = winner.color if winner else ui.ACCENT
     ui.title_text(surf, title, (sw / 2, 110), 60, color)
     rows = sorted(game.tanks, key=lambda t: (-game.scoreboard.kills.get(t.player_id, 0), game.deaths.get(t.player_id, 0)))
@@ -350,7 +353,7 @@ def _game_over(game, surf):
         pygame.draw.rect(surf, t.color, (panel.x + 30, y + 4, 16, 16), border_radius=4)
         ui.text(surf, game.label(t.player_id), (panel.x + 58, y), 20, ui.TEXT)
         if t.player_id == game.winner:
-            ui.text(surf, "MVP", (panel.x + 250, y + 3), 14, ui.ACCENT)
+            ui.text(surf, "WINNER", (panel.x + 250, y + 3), 14, ui.ACCENT)
         ui.text(surf, game.scoreboard.kills.get(t.player_id, 0), (panel.x + 340, y), 22, ui.TEXT, anchor="midtop")
         ui.text(surf, game.deaths.get(t.player_id, 0), (panel.x + 450, y), 22, ui.MUTED, anchor="midtop")
     y = panel.bottom + 30

@@ -799,7 +799,7 @@ class Game:
                 play_sound("zone_hurt")
         if web.IS_WEB and self.frame % 60 == 1:
             cg_name = web.cg_name()                 # CrazyGames username may arrive a bit after start
-            if cg_name and self.mode == "host" and self.names.get(1) in ("HOST", "", None):
+            if cg_name and self.mode in ("host", "local") and self.names.get(1) in ("HOST", "P1", "", None):
                 self.names[1] = cg_name
                 if self.find_tank(1) is not None:
                     self.find_tank(1).name = cg_name

@@ -96,6 +96,11 @@ How the web/phone versions work:
   loading and gameplay start/stop, shares the online room (Invite button + `updateRoom`), joins a
   friend's room from an invite link, hosts right away for "instant multiplayer", obeys
   `muteAudio`, and uses the CrazyGames username. Outside CrazyGames all of it does nothing.
+  New players land straight in a match vs bots (`App.crazygames()`); CrazyGames measures the load
+  time up to the first gameplay, and asks games not to start on a menu. `loadingStop` waits until
+  the SDK is ready (it used to be dropped, and the preview showed a 128 s load).
+  Store covers + preview videos: `.venv/bin/python tools/make_crazygames_assets.py` (title is the
+  only text on the covers; videos open on the cover, 19 s, no sound).
 - **Phone screen fit**: `main.py` makes the game as wide as the phone's screen shape
   (e.g. 1600x720 on a 20:9 phone) before anything else loads, so there are no black bars.
 - **Windows / Android / web** are built on GitHub's computers by `.github/workflows/release.yml`
