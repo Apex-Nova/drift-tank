@@ -160,7 +160,7 @@ class App:
             if game is not None:
                 game.close()
             screen = JoinScreen(self)
-            screen.ip.value = code
+            screen.code.value = code
             self.go(screen)
             screen.connect()
         elif game is None and web.cg_instant():          # "play with friends": host a room right away

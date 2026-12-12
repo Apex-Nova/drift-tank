@@ -278,11 +278,54 @@ def online_room(problems):
     app.step()
 
 
+@scenario("CrazyGames: autostart, invite, instant multiplayer")
+def crazygames_flow(problems):
+    """App.crazygames() with a pretend SDK (the real one only exists in the browser)."""
+    from shared import web
+    from part4_ui.screens import JoinScreen, MainMenu
+    saved = {k: getattr(web, k) for k in ("cg_ready", "cg_take_join", "cg_instant", "cg_call")}
+    sdk = {"join": "", "instant": False}
+    web.cg_ready = lambda: True
+    web.cg_take_join = lambda: sdk.pop("join", "") or ""
+    web.cg_instant = lambda: sdk.pop("instant", False)
+    web.cg_call = lambda code: None
+    calls = []
+    try:
+        app = App()
+
+        def run_check():                       # the SDK checks run every 30 frames
+            app.frames = 29
+            app.crazygames()
+        # 1. a new player lands in a match vs bots (the website opens on the main menu)
+        app.screen = MainMenu(app)
+        run_check()
+        if not isinstance(app.screen, Game) or app.screen.mode != "local":
+            problems.add("first launch did not start a match (screen=%s)" % type(app.screen).__name__)
+        # 2. a friend's invite while playing: leave the match, open JOIN with their code
+        sdk["join"] = "48213"
+        app.start_game = lambda *a, **k: calls.append((a, k))     # don't really connect
+        run_check()
+        if not isinstance(app.screen, JoinScreen) or app.screen.code.value != "48213":
+            problems.add("invite did not open the join screen with the code (screen=%s)" % type(app.screen).__name__)
+        elif app.screen.target != "48213":
+            problems.add("invite did not start joining room 48213")
+        # 3. "play with friends" from the menu: host an online room right away
+        app.screen = MainMenu(app)
+        sdk["instant"] = True
+        run_check()
+        if not any(k.get("online") for a, k in calls):
+            problems.add("instant multiplayer did not host an online room")
+    finally:
+        for k, v in saved.items():
+            setattr(web, k, v)
+
+
 if __name__ == "__main__":
     for m in MAPS:
         for rules in ("br", "tdm"):
             full_local_match(m["id"], rules)()
     pause_and_spectate()
+    crazygames_flow()
     lan_everyone()
     if "--online" in sys.argv:
         online_room()
