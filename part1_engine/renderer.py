@@ -76,8 +76,9 @@ def draw_tank(surf, tank, game, cam):
     now = game.now
     alive = tank.alive
     color = tank.color if alive else WRECK
-    hull = art.hull_model(color)
-    turret = art.turret_model(color, tank.weapon if alive else None)
+    paint = getattr(tank, "paint", "factory") if alive else "factory"
+    hull = art.hull_model(color, paint)
+    turret = art.turret_model(color, tank.weapon if alive else None, paint)
     vx, vy = cam.to_view(tank.pos.x, tank.pos.y)
     sh, (sx, sy) = hull.shadow(tank.hull_angle)
     surf.blit(sh, (vx - sx + 3, vy - sy + 3))
