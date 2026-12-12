@@ -13,7 +13,7 @@ import pygame
 from shared.settings import Settings
 from part2_combat.weapons import WEAPONS
 from part3_world.maps import WORLD_W, WORLD_H
-from part4_ui import ui, art
+from part4_ui import ui, art, progress
 from part4_ui.assets import get_font, play_sound
 from shared import web
 
@@ -364,3 +364,30 @@ def _game_over(game, surf):
     else:
         ui.text(surf, "Waiting for the host to start the next match...", (sw / 2, y), 16, ui.MUTED, kind="narrow", anchor="midtop")
         _button(surf, "LEAVE", pygame.Rect(sw / 2 - 150, y + 40, 300, 58), "menu")
+    if game.reward:
+        _rewards(game, surf, pygame.Rect(sw / 2 - 320, y + 104, 640, 150))
+
+
+def _rewards(game, surf, rect):
+    """What this match earned: XP (counting up), level bar / LEVEL UP, the XP breakdown."""
+    r = game.reward
+    k = min(1.0, max(0.0, (game.now - game.phase_started) / 1200))
+    box = ui.panel(surf, rect, alpha=215, radius=14)
+    ui.text(surf, "+%d XP" % round(r["gained"] * k), (box.x + 24, box.y + 12), 32, ui.ACCENT)
+    level, have, need = progress.level_of(progress.get(game.prefs)["xp"])
+    if r["level"] > r["level_before"]:
+        ui.text(surf, "LEVEL UP!  LEVEL %d" % level, (box.x + 24, box.y + 58), 20, (120, 230, 140))
+        if r["new_paints"]:
+            ui.text(surf, "NEW PAINT: " + ", ".join(r["new_paints"]), (box.x + 24, box.y + 90), 14, ui.TEXT, kind="narrow")
+            ui.text(surf, "Equip it in the GARAGE (main menu)", (box.x + 24, box.y + 114), 14, ui.MUTED, kind="narrow")
+    else:
+        ui.text(surf, "LEVEL %d" % level, (box.x + 24, box.y + 62), 18, ui.TEXT)
+        ui.text(surf, "%d / %d XP" % (have, need), (box.x + 300, box.y + 66), 13, ui.MUTED, kind="narrow", anchor="topright")
+        bar = pygame.Rect(box.x + 24, box.y + 94, 276, 10)
+        pygame.draw.rect(surf, (8, 10, 16), bar, border_radius=5)
+        pygame.draw.rect(surf, ui.ACCENT, (bar.x, bar.y, max(6, bar.w * have / need), bar.h), border_radius=5)
+    for i, (label, xp) in enumerate(r["lines"][:6]):
+        y = box.y + 12 + i * 22
+        color = (120, 230, 140) if label == "DAILY CHALLENGE" else ui.TEXT
+        ui.text(surf, label, (box.x + 372, y), 14, color, kind="narrow")
+        ui.text(surf, "+%d" % xp, (box.right - 24, y), 14, color, kind="narrow", anchor="topright")

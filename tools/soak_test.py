@@ -24,6 +24,11 @@ sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
 import pygame  # noqa: E402
+import tempfile  # noqa: E402
+from shared import resources  # noqa: E402
+
+# matches here earn XP: save it to a scratch file, never the real player's settings
+resources._PREFS_FILE = os.path.join(tempfile.mkdtemp(), "prefs.json")
 
 # ---- one simulated clock for everything (matches run much faster than real time) ----
 CLOCK = [100000]
@@ -180,7 +185,8 @@ def lan_everyone(problems):
         return
     host = app.screen
     surf = pygame.Surface(app.window.get_size())
-    laptop = Game(mode="join", host_ip="127.0.0.1", name="LAPTOP")
+    laptop = Game(mode="join", host_ip="127.0.0.1", name="LAPTOP",
+                  prefs={"progress": {"xp": 99999, "paint": "gold"}})          # a high level, gold paint
     s_game, recv_game, send_game = ws_connect(8080, "/game")
     welcome = json.loads(recv_game())
     s_pad, recv_pad, send_pad = ws_connect(8080, "/")
@@ -223,6 +229,12 @@ def lan_everyone(problems):
             time.sleep(0.01)
     if laptop.phase != host.phase:
         problems.add("laptop phase %s != host phase %s" % (laptop.phase, host.phase))
+    painted = host.find_tank(laptop.my_id)
+    if painted is None or getattr(painted, "paint", None) != "gold":
+        problems.add("the laptop's gold paint did not reach the host (%s)" % getattr(painted, "paint", None))
+    seen = laptop.find_tank(laptop.my_id)
+    if seen is None or getattr(seen, "paint", None) != "gold":
+        problems.add("the laptop does not see its own gold paint")
     if states[0] < 50:
         problems.add("phone app received only %d state updates" % states[0])
     # phone app leaves, laptop leaves, then rejoins
@@ -278,6 +290,72 @@ def online_room(problems):
     app.step()
 
 
+@scenario("progression: XP, levels, paints, daily challenge, saving")
+def progression(problems):
+    import datetime
+    from part4_ui import progress
+    prefs = {}
+    p = progress.get(prefs)
+    if progress.level_of(0)[0] != 1 or p["paint"] != "factory":
+        problems.add("a new player should be level 1 with the factory paint")
+    r = progress.award(prefs, kills=2, crates=3, won=True)
+    if r["gained"] != 40 + 2 * 25 + 3 * 5 + 100 + 50:
+        problems.add("XP for a win with 2 kills, 3 crates on day 1 was %d" % r["gained"])
+    if r["level"] != 2 or "RACING STRIPES" not in r["new_paints"]:
+        problems.add("255 XP should reach level 2 and unlock RACING STRIPES (got %s)" % r)
+    r2 = progress.award(prefs, kills=0, crates=0, won=False)
+    if any("STREAK" in label for label, _ in r2["lines"]):
+        problems.add("the day-streak bonus was given twice on the same day")
+    # yesterday -> today keeps the streak going
+    p["last_day"] = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    progress.award(prefs, 0, 0, False)
+    if p["streak"] != 2:
+        problems.add("playing on two days in a row should make a 2-day streak (got %d)" % p["streak"])
+    # a new day gets a new challenge record
+    p["daily"]["day"] = "2000-01-01"
+    if progress.get(prefs)["daily"]["day"] != progress.today():
+        problems.add("the daily challenge did not reset on a new day")
+    # completing today's challenge pays once
+    text, have, target, done = progress.challenge_status(prefs)
+    for _ in range(12):
+        progress.award(prefs, kills=3, crates=6, won=True)
+    if not progress.challenge_status(prefs)[3]:
+        problems.add("12 big wins did not complete today's challenge: " + text)
+    paid = sum(1 for _ in range(3) for label, _ in progress.award(prefs, 3, 6, True)["lines"] if label == "DAILY CHALLENGE")
+    if paid:
+        problems.add("the daily challenge paid out again after it was done")
+    # a locked paint can't be equipped, an unlocked one stays
+    p["paint"] = "royal"
+    lvl = progress.level_of(p["xp"])[0]
+    if lvl < 15 and progress.get(prefs)["paint"] != "factory":
+        problems.add("a locked paint stayed equipped")
+    # saved and loaded back (desktop file here, localStorage on the web)
+    resources.save_prefs(prefs)
+    if resources.load_prefs().get("progress", {}).get("xp") != p["xp"]:
+        problems.add("progress was not saved and loaded back")
+    # a real match awards XP once, at the end
+    app = App()
+    app.prefs = {}
+    app.start_game("local", "frost", bots=3, rules="br")
+    g = app.screen
+    g.bots[1] = Bot(1, skill=0.9)
+    for _ in range(60 * 60 * 6):
+        tick(g)
+        if g.phase == "over":
+            break
+    tick(g, frames=30)
+    if not g.reward or g.reward["gained"] < progress.XP_PLAYED:
+        problems.add("finishing a match gave no XP (reward=%s)" % g.reward)
+    xp = progress.get(app.prefs)["xp"]
+    if xp != g.reward["gained"]:
+        problems.add("the match XP did not reach the player's saved progress (%d vs %d)" % (xp, g.reward["gained"]))
+    tick(g, frames=60)
+    if progress.get(app.prefs)["xp"] != xp:
+        problems.add("XP was given more than once for one match")
+    g.leave()
+    app.step()
+
+
 @scenario("CrazyGames: autostart, invite, instant multiplayer")
 def crazygames_flow(problems):
     """App.crazygames() with a pretend SDK (the real one only exists in the browser)."""
@@ -325,6 +403,7 @@ if __name__ == "__main__":
         for rules in ("br", "tdm"):
             full_local_match(m["id"], rules)()
     pause_and_spectate()
+    progression()
     crazygames_flow()
     lan_everyone()
     if "--online" in sys.argv:

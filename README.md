@@ -2,7 +2,8 @@
 
 A 3/4 top-down **pixel-art tank battle** built with Python and Pygame: loot crates with random
 limited-ammo weapons, drifting tanks, randomly generated (but fair) maps, **Battleground** (shrinking
-zone, last tank standing) and **Team Deathmatch** modes, bots, and **LAN multiplayer** — other laptops
+zone, last tank standing) and **Team Deathmatch** modes, bots, XP levels with unlockable paint jobs
+and a daily challenge, and **LAN multiplayer** — other laptops
 join over Wi-Fi and **phones work as controllers** in the browser. Built by a team of 4 as a first
 collaborative project.
 

@@ -15,7 +15,7 @@ from shared.settings import Settings
 from shared.resources import save_prefs
 from part2_combat.weapons import WEAPONS, WEAPON_ORDER
 from part3_world.maps import MAPS, GameMap
-from part4_ui import ui
+from part4_ui import ui, art, progress
 from part4_ui.assets import get_image, has_image, play_sound, set_volume, get_volume, set_music_volume
 
 W, H = Settings.SCREEN_WIDTH, Settings.SCREEN_HEIGHT
@@ -95,6 +95,34 @@ def draw_logo(surf, center, now, scale=1.0, tagline=True):
         ui.text(surf, "2.5D LOOT BATTLE", (center[0], center[1] + 92 * scale), int(16 * scale), ui.TEXT, anchor="center")
 
 
+def bottom_row(x, y):
+    """GARAGE / HOW TO PLAY / SETTINGS under the main buttons."""
+    return [ui.Button("GARAGE", (x, y, 104, 46), "garage", "ghost", size=14),
+            ui.Button("HOW TO PLAY", (x + 110, y, 114, 46), "help", "ghost", size=14),
+            ui.Button("SETTINGS", (x + 230, y, 100, 46), "settings", "ghost", size=14)]
+
+
+def draw_level_card(surf, prefs, rect):
+    """Level + XP bar + today's challenge + day streak (main menu and Garage)."""
+    p = progress.get(prefs)
+    level, have, need = progress.level_of(p["xp"])
+    box = ui.panel(surf, rect, alpha=205, radius=12)
+    ui.text(surf, "LEVEL %d" % level, (box.x + 18, box.y + 12), 22, ui.ACCENT)
+    ui.text(surf, "%d / %d XP" % (have, need), (box.right - 18, box.y + 18), 13, ui.MUTED, kind="narrow", anchor="topright")
+    bar = pygame.Rect(box.x + 18, box.y + 46, box.w - 36, 10)
+    pygame.draw.rect(surf, (8, 10, 16), bar, border_radius=5)
+    pygame.draw.rect(surf, ui.ACCENT, (bar.x, bar.y, max(6, bar.w * have / need), bar.h), border_radius=5)
+    text, got, target, done = progress.challenge_status(prefs)
+    ui.text(surf, "DAILY CHALLENGE", (box.x + 18, box.y + 66), 12, ui.MUTED, kind="narrow")
+    color = (120, 230, 140) if done else ui.TEXT
+    ui.text(surf, ("DONE!  " if done else "") + text, (box.x + 18, box.y + 84), 15, color, kind="narrow")
+    ui.text(surf, "%d / %d" % (got, target), (box.right - 18, box.y + 84), 15, color, kind="narrow", anchor="topright")
+    if p["streak"] > 1:
+        ui.text(surf, "%d-DAY STREAK" % p["streak"], (box.right - 18, box.y + 66), 12, (255, 170, 90), kind="narrow",
+                anchor="topright")
+    return box
+
+
 class MainMenu:
     def __init__(self, app, message=None):
         self.app = app
@@ -110,8 +138,7 @@ class MainMenu:
                 ui.Button("HOST ONLINE", (x, y + 76, 330, 54), "host_online", "ghost", sub="room code - play with anyone"),
                 ui.Button("HOST ON WI-FI", (x, y + 140, 330, 54), "host", "ghost", sub="laptops + phones nearby"),
                 ui.Button("JOIN GAME", (x, y + 204, 330, 54), "join", "ghost", sub="Wi-Fi games or room code"),
-                ui.Button("HOW TO PLAY", (x, y + 268, 158, 46), "help", "ghost", size=15),
-                ui.Button("SETTINGS", (x + 172, y + 268, 158, 46), "settings", "ghost", size=15),
+                *bottom_row(x, y + 268),
             ])
         elif web.IS_WEB:
             # Website: a browser tab can't open ports, so online play goes through the
@@ -121,8 +148,7 @@ class MainMenu:
                 ui.Button("MAPS", (x + 262, y, 68, 62), "local", "ghost", size=14),
                 ui.Button("HOST ONLINE", (x, y + 76, 330, 54), "host_online", "ghost", sub="get a room code for friends"),
                 ui.Button("JOIN GAME", (x, y + 140, 330, 54), "join", "ghost", sub="type a friend's room code"),
-                ui.Button("HOW TO PLAY", (x, y + 204, 158, 46), "help", "ghost", size=15),
-                ui.Button("SETTINGS", (x + 172, y + 204, 158, 46), "settings", "ghost", size=15),
+                *bottom_row(x, y + 204),
             ])
         else:
             self.menu = ui.ButtonList([
@@ -131,8 +157,7 @@ class MainMenu:
                 ui.Button("HOST ONLINE", (x, y + 56, 330, 54), "host_online", "ghost", sub="room code - play with anyone"),
                 ui.Button("HOST ON WI-FI", (x, y + 120, 330, 54), "host", "ghost", sub="laptops + phones nearby"),
                 ui.Button("JOIN GAME", (x, y + 184, 330, 54), "join", "ghost", sub="Wi-Fi games or room code"),
-                ui.Button("HOW TO PLAY", (x, y + 248, 158, 46), "help", "ghost", size=15),
-                ui.Button("SETTINGS", (x + 172, y + 248, 158, 46), "settings", "ghost", size=15),
+                *bottom_row(x, y + 248),
                 ui.Button("QUIT", (x, y + 304, 330, 46), "quit", "ghost"),
             ])
 
@@ -153,6 +178,8 @@ class MainMenu:
             self.app.go(JoinScreen(self.app))
         elif action == "help":
             self.app.go(HelpScreen(self.app))
+        elif action == "garage":
+            self.app.go(GarageScreen(self.app))
         elif action == "settings":
             self.app.go(SettingsScreen(self.app))
         elif action == "quit":
@@ -166,6 +193,7 @@ class MainMenu:
         self.backdrop.draw(surf, show_hero=True)
         draw_logo(surf, (235, 160), now)
         self.menu.draw(surf)
+        draw_level_card(surf, self.app.prefs, pygame.Rect(surf.get_width() - 400, 24, 370, 112))
         ui.text(surf, "%s   -   Original game - some art from Kenney.nl (CC0)" % VERSION, (70, H - 30), 11, ui.MUTED, kind="narrow")
         if self.backdrop.hero_mix(now) < 0.5:
             ui.text(surf, "LIVE: bots battling on %s" % self.backdrop.game.map.name.upper(), (W - 30, H - 30), 11,
@@ -552,6 +580,86 @@ class JoinScreen:
             ui.text(surf, self.status[0], (W / 2, H - 46), 15, self.status[1], kind="narrow", anchor="midtop")
 
 
+class GarageScreen:
+    """Pick a paint job for your tank. New paints unlock as you level up."""
+
+    def __init__(self, app):
+        self.app = app
+        self.backdrop = app.backdrop()
+        self.back_btn = ui.Button("BACK", (40, H - 80, 150, 48), "back", "ghost")
+        self.cards = []
+        cols, w, h, gap = 4, 230, 178, 18
+        left = W / 2 - (cols * w + (cols - 1) * gap) / 2
+        for i, (pid, name, need) in enumerate(progress.PAINTS):
+            rect = pygame.Rect(left + (i % cols) * (w + gap), 196 + (i // cols) * (h + gap), w, h)
+            self.cards.append((rect, pid, name, need))
+
+    def choose(self, pid):
+        p = progress.get(self.app.prefs)
+        if pid in progress.paints_unlocked(progress.level_of(p["xp"])[0]):
+            p["paint"] = pid
+            save_prefs(self.app.prefs)
+            play_sound("select")
+        else:
+            play_sound("empty")
+
+    def handle_event(self, event):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.back_btn.rect.collidepoint(event.pos):
+                self.app.go(MainMenu(self.app))
+                return
+            for rect, pid, _, _ in self.cards:
+                if rect.collidepoint(event.pos):
+                    self.choose(pid)
+        elif event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE) and not web.IS_WEB:
+                self.app.go(MainMenu(self.app))
+
+    def update_screen(self):
+        self.backdrop.update()
+
+    def draw(self, surf):
+        now = pygame.time.get_ticks()
+        mouse = pygame.mouse.get_pos()
+        self.backdrop.draw(surf, darker=True)
+        ui.title_text(surf, "GARAGE", (W / 2, 64), 48)
+        p = progress.get(self.app.prefs)
+        level = progress.level_of(p["xp"])[0]
+        ui.text(surf, "Pick a paint job. Play matches to level up and unlock more.", (W / 2, 112), 16, ui.MUTED,
+                kind="narrow", anchor="midtop")
+        ui.text(surf, "%d matches   -   %d wins   -   %d kills" % (p["matches"], p["wins"], p["kills"]), (W / 2, 140),
+                15, ui.TEXT, kind="narrow", anchor="midtop")
+        unlocked = progress.paints_unlocked(level)
+        color = art.tank_color(1)
+        for rect, pid, name, need in self.cards:
+            have = pid in unlocked
+            chosen = pid == p["paint"]
+            hover = rect.collidepoint(mouse)
+            ui.panel(surf, rect, color=(54, 62, 100) if chosen else (40, 46, 78) if hover and have else (26, 30, 52),
+                     alpha=235, radius=14)
+            if chosen:
+                pygame.draw.rect(surf, ui.ACCENT, rect, 3, border_radius=14)
+            angle = (now / 25) % 360 if (hover or chosen) else 30
+            hull, turret = art.hull_model(color, pid), art.turret_model(color, "cannon", pid)
+            spot = (rect.centerx, rect.y + 92)                 # where the tank stands (ground centre)
+            for model in (hull, turret):                       # drawn like in game, just 3x bigger
+                img, (ax, ay) = model.render(angle)
+                big = pygame.transform.scale(img, (img.get_width() * 3, img.get_height() * 3))
+                if not have:
+                    big.set_alpha(90)
+                surf.blit(big, (spot[0] - ax * 3, spot[1] - ay * 3))
+            ui.text(surf, name, (rect.centerx, rect.bottom - 58), 16, ui.TEXT if have else ui.MUTED, anchor="midtop")
+            if chosen:
+                note, note_color = "EQUIPPED", ui.ACCENT
+            elif have:
+                note, note_color = "click to equip", ui.MUTED
+            else:
+                note, note_color = "UNLOCKS AT LEVEL %d" % need, (255, 150, 120)
+            ui.text(surf, note, (rect.centerx, rect.bottom - 32), 13, note_color, kind="narrow", anchor="midtop")
+        draw_level_card(surf, self.app.prefs, pygame.Rect(W / 2 + 70, H - 128, 400, 112))
+        self.back_btn.draw(surf, self.back_btn.rect.collidepoint(mouse))
+
+
 class SettingsScreen:
     def __init__(self, app):
         self.app = app
@@ -656,6 +764,7 @@ class HelpScreen:
             ("Red barrels explode. Bushes hide you.", ui.TEXT),
             ("BATTLEGROUND: 1 life, zone shrinks.", ui.TEXT),
             ("TEAM DEATHMATCH: first team to %d kills." % Settings.KILL_LIMIT, ui.TEXT),
+            ("Every match earns XP: level up for new paints (GARAGE).", ui.TEXT),
             ("CONTROLS", ui.ACCENT),
             ("DRIVE: WASD or ARROWS", ui.TEXT),
             ("AIM: MOUSE  (or Q/E, J/K)", ui.TEXT),
@@ -664,7 +773,7 @@ class HelpScreen:
             ("P pause" if web.IS_WEB else "ESC or P pause  -  F11 fullscreen", ui.TEXT),
         ]
         for i, (line, color) in enumerate(lines):
-            ui.text(surf, line, (left.x + 28, left.y + 24 + i * 36), 14 if color == ui.TEXT else 20, color,
+            ui.text(surf, line, (left.x + 28, left.y + 22 + i * 33), 14 if color == ui.TEXT else 20, color,
                     kind="narrow" if color == ui.TEXT else "future")
         right = ui.panel(surf, (650, 120, 570, 520))
         ui.text(surf, "WEAPONS", (right.x + 28, right.y + 26), 20, ui.ACCENT)

@@ -42,16 +42,60 @@ def tank_color(player_id, team_mode=False):
     return (TDM_COLORS if team_mode else TEAM_COLORS).get(player_id, (180, 180, 180))
 
 
-def hull_model(color):
-    key = ("hull", color)
+# ---- paint jobs: patterns OVER the player's colour, so the colour still says who is who ----
+# In the 3/4 view you mostly see the hull's sides and the turret, so a paint is:
+#   deck (marks on the hull top), bands (lines round the hull sides at height z),
+#   turret body colour, marks on the turret top, emblem colour.
+WHITE, INK, GOLD = (240, 238, 228), (34, 30, 40), (255, 204, 70)
+
+
+def paint_style(paint, color):
+    dark, light = shade(color, 0.5), shade(color, 1.4)
+    style = {"deck": [], "bands": [], "turret": shade(color, 0.75), "top": [], "emblem": (250, 226, 120)}
+    if paint == "stripe":                      # white racing stripes, nose to tail and over the turret
+        style.update(deck=[(-11, -3, 23, 2, WHITE), (-11, 1, 23, 2, WHITE)], bands=[(5, WHITE)],
+                     top=[(-6, -3, 12, 2, WHITE), (-6, 1, 12, 2, WHITE)], emblem=WHITE)
+    elif paint == "camo":                      # blotches in darker / lighter shades
+        style.update(deck=[(-10, -7, 5, 4, dark), (-3, 2, 6, 5, dark), (4, -6, 4, 3, light), (-8, 3, 3, 4, light),
+                           (6, 3, 5, 3, dark)], bands=[(3, dark), (6, light)], turret=shade(color, 0.5),
+                     top=[(-5, -4, 4, 4, dark), (1, 1, 4, 4, dark), (-4, 2, 3, 2, light), (2, -4, 2, 3, light)], emblem=dark)
+    elif paint == "tiger":                     # black stripes
+        style.update(deck=[(-10, -8, 2, 5, INK), (-4, -8, 2, 6, INK), (2, -8, 2, 5, INK), (-8, 4, 2, 4, INK)],
+                     bands=[(3, INK), (5, INK), (7, INK)], turret=INK,
+                     top=[(-6, -1, 12, 2, INK), (-1, -6, 2, 12, INK)], emblem=(255, 150, 50))
+    elif paint == "checker":                   # chequered flag
+        style.update(deck=[(x, y, 3, 3, WHITE if (x // 3 + y // 3) % 2 else INK) for x in range(-9, 6, 3) for y in range(-6, 6, 3)],
+                     bands=[(3, WHITE), (5, INK), (7, WHITE)], turret=(236, 234, 226),
+                     top=[(x, y, 3, 3, INK) for x in range(-6, 6, 3) for y in range(-6, 6, 3) if (x // 3 + y // 3) % 2],
+                     emblem=INK)
+    elif paint == "gold":                      # gold trim and a gold turret
+        style.update(deck=[(-11, -8, 23, 1, GOLD), (-11, 7, 23, 1, GOLD)], bands=[(4, GOLD), (6, GOLD)],
+                     turret=(206, 160, 52), top=[(-6, -1, 12, 2, (255, 236, 150))], emblem=(255, 240, 170))
+    elif paint == "neon":                      # dark body, glowing cyan lines
+        cyan = (90, 240, 255)
+        style.update(deck=[(-11, -6, 23, 1, cyan), (-11, 5, 23, 1, cyan)], bands=[(3, cyan), (7, cyan)],
+                     turret=(30, 36, 52), top=[(-6, -1, 12, 2, cyan), (-1, -6, 2, 12, cyan)], emblem=cyan)
+    elif paint == "royal":                     # purple and gold, with a crown
+        purple = (150, 80, 210)
+        style.update(deck=[(-11, -8, 23, 3, purple), (-11, 5, 23, 3, purple)], bands=[(3, purple), (4, purple), (6, GOLD)],
+                     turret=purple, top=[(-3, -2, 1, 4, GOLD), (0, -3, 1, 6, GOLD), (3, -2, 1, 4, GOLD), (-3, 1, 7, 1, GOLD)],
+                     emblem=GOLD)
+    return style
+
+
+def hull_model(color, paint="factory"):
+    key = ("hull", color, paint)
     if key not in _cache:
         track = (58, 56, 66)
         dark = shade(color, 0.62)
+        style = paint_style(paint, color)
+        body = {"shape": "box", "x0": -12, "x1": 13, "y0": -9, "y1": 9, "z0": 2, "z1": 9, "color": color, "taper": 1,
+                "taper_from": 6, "details": [(-11, -8, 2, 16, shade(color, 1.2)), (6, -8, 1, 16, dark)] + style["deck"],
+                "bands": style["bands"]}
         parts = [
             {"shape": "box", "x0": -14, "x1": 14, "y0": -12, "y1": -7, "z0": 0, "z1": 6, "color": track, "stripes": 3},
             {"shape": "box", "x0": -14, "x1": 14, "y0": 7, "y1": 12, "z0": 0, "z1": 6, "color": track, "stripes": 3},
-            {"shape": "box", "x0": -12, "x1": 13, "y0": -9, "y1": 9, "z0": 2, "z1": 9, "color": color, "taper": 1, "taper_from": 6,
-             "details": [(-11, -8, 2, 16, shade(color, 1.2)), (6, -8, 1, 16, dark)]},
+            body,
             {"shape": "box", "x0": -13, "x1": -10, "y0": -6, "y1": 6, "z0": 3, "z1": 8, "color": (70, 66, 76),
              "details": [(-13, -5, 3, 1, (40, 38, 46)), (-13, -2, 3, 1, (40, 38, 46)), (-13, 1, 3, 1, (40, 38, 46)), (-13, 4, 3, 1, (40, 38, 46))]},
             {"shape": "box", "x0": 10, "x1": 13, "y0": -8, "y1": -5, "z0": 6, "z1": 8, "color": (250, 232, 150)},
@@ -62,16 +106,16 @@ def hull_model(color):
     return _cache[key]
 
 
-def turret_model(color, weapon):
-    key = ("turret", color, weapon)
+def turret_model(color, weapon, paint="factory"):
+    key = ("turret", color, weapon, paint)
     if key not in _cache:
         metal = (82, 84, 96)
-        dark = shade(color, 0.75)
-        emblem = (250, 226, 120)
+        style = paint_style(paint, color)
+        emblem = style["emblem"]
         parts = [
-            {"shape": "cyl", "r": 7, "z0": 9, "z1": 14, "color": dark},
-            {"shape": "cyl", "r": 6, "z0": 14, "z1": 15, "color": color,
-             "details": [(-1, -3, 2, 6, emblem), (-3, -1, 6, 2, emblem)]},
+            {"shape": "cyl", "r": 7, "z0": 9, "z1": 14, "color": style["turret"]},
+            {"shape": "cyl", "r": 6, "z0": 14, "z1": 15, "color": color if paint in ("factory", "stripe", "camo") else style["turret"],
+             "details": style["top"] + [(-1, -3, 2, 6, emblem), (-3, -1, 6, 2, emblem)]},
         ]
         if weapon is None:
             parts.append({"shape": "box", "x0": 5, "x1": 12, "y0": -1, "y1": 2, "z0": 11, "z1": 13, "color": (120, 120, 128)})

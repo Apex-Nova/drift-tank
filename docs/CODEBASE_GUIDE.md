@@ -29,6 +29,7 @@ Read it top to bottom once, and you can explain the whole project to anyone.
 | **Loot** | Tanks start with **no weapon**. Crates drop from the sky. Drive over one to get a random weapon with **limited ammo**. Ammo runs out → find the next crate. |
 | **6 weapons** | Machine Gun, Big Cannon, Scatter Gun, Rockets, Railgun (pierces tanks), Bouncer (bounces off walls). |
 | **Drifting** | The hull turns slowly and the tank slides before it grips (extra slippery on ice). |
+| **Progression** | Every match earns XP (playing, kills, crates, winning, a daily streak, a daily challenge). Levels unlock 8 paint jobs in the GARAGE. Saved on the device (`part4_ui/progress.py`; a file on desktop, `localStorage` on the web). |
 | **2 modes** | **Battleground**: one life, a safe zone shrinks every ~minute, last tank standing wins. **Team Deathmatch**: red (P1, P3) vs blue (P2, P4), respawns, first team to 15 kills. |
 | **Maps** | 4 themes (Canyon, Valley, Frost, Scrapyard). A **new random map is generated every match** — mirrored into 4 equal quarters so it's fair. |
 | **Players** | You vs bots, or **online**: other laptops on the same Wi-Fi, and **phones as controllers** (no app — just the browser). |

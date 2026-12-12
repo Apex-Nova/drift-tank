@@ -41,7 +41,8 @@ from part2_combat.fx import FX
 from part3_world.maps import GameMap, MAP_IDS, WORLD_W, WORLD_H
 from part3_world.loot import LootManager, LootCrate
 from part4_ui.scoreboard import Scoreboard
-from part4_ui import game_hud, art
+from part4_ui import game_hud, art, progress
+from shared.resources import save_prefs
 from part4_ui.assets import play_sound
 
 COUNTDOWN_MS = 3000
@@ -76,7 +77,7 @@ class Game:
         self.rules = rules
         self.running = True
         self.result = None
-        self.prefs = prefs or {}
+        self.prefs = prefs if prefs is not None else {}
         self.network = None
         self.my_id = 1
         self.paused = False
@@ -106,6 +107,8 @@ class Game:
         self.humans = []
         self.spectate_id = None
         self.time_left = MATCH_TIME
+        self.match_stats = {"kills": 0, "crates": 0}   # this screen's player, this match (for XP)
+        self.reward = None                 # what this match earned (shown on the game-over screen)
 
         if mode == "join":
             # the phone/web version connects first (WebClient) and hands us the connection
@@ -153,7 +156,9 @@ class Game:
             else:
                 self.network = Host(self.map.id, self.rules, reserved=set(bot_ids), seed=self.map.seed)
                 self.network.host_name = (name or "HOST")[:12]   # shown in joiners' "games on your Wi-Fi" list
-        elif mode == "demo":
+        if mode in ("local", "host") and self.find_tank(1) is not None:
+            self.find_tank(1).paint = self.my_paint()
+        if mode == "demo":
             self.rules = "tdm"
             for player_id in range(1, 5):
                 self.add_bot(player_id, skill=0.85)
@@ -190,6 +195,7 @@ class Game:
     def add_bot(self, player_id, skill=0.75):
         tank = self.add_player(player_id, "BOT %d" % player_id)
         tank.is_bot = True
+        tank.paint = random.choice(progress.PAINT_IDS)    # shows players what they can unlock
         self.bots[player_id] = Bot(player_id, skill)
         return tank
 
@@ -215,6 +221,8 @@ class Game:
         self.winner = None
         self.win_team = None
         self.spectate_id = None
+        self.match_stats = {"kills": 0, "crates": 0}
+        self.reward = None
         for tank in self.tanks:
             spawn = self.map.spawn_point(tank.player_id)
             tank.respawn(spawn.x, spawn.y, self.now)
@@ -326,6 +334,7 @@ class Game:
             mine = self.find_tank(self.my_id)
             inputs = {} if self.paused else self.local_inputs(keys, mine)
             inputs["ready"] = self.ready
+            inputs["paint"] = self.my_paint()
             self.network.send_inputs(inputs)
         if not (self.paused and self.mode == "local"):
             for player_id, bot in self.bots.items():
@@ -535,7 +544,7 @@ class Game:
                           "w": t.weapon, "am": t.ammo, "sh": t.shield_until > self.now, "fl": t.flash_until > self.now,
                           "rc": round(t.recoil), "vx": round(t.velocity.x, 2), "vy": round(t.velocity.y, 2),
                           "rs": max(0, min(99999, t.respawn_at - self.now)) if not t.alive else 0,
-                          "n": self.names.get(t.player_id, "P%d" % t.player_id)})
+                          "n": self.names.get(t.player_id, "P%d" % t.player_id), "p": getattr(t, "paint", "factory")})
         projectiles = [[WEAPON_ORDER.index(p.weapon), round(p.pos.x), round(p.pos.y), round(p.angle)] for p in self.projectiles]
         zone = None
         if self.zone:
@@ -579,6 +588,7 @@ class Game:
             tank.velocity = Vector2(d["vx"], d["vy"])
             tank.respawn_at = self.now + d["rs"] if self.rules == "tdm" else NEVER
             tank.color = art.tank_color(d["id"], self.rules == "tdm")
+            tank.paint = d.get("p") if d.get("p") in progress.PAINT_IDS else "factory"
         self.tanks = [t for t in self.tanks if t.player_id in seen]
         self.projectiles = [ProjectileView(WEAPON_ORDER[w], x, y, a) for w, x, y, a in state["pr"]]
         self.loot.crates = [LootCrate(c["id"], (c["x"], c["y"]), c["k"], c["w"], c["t"]) for c in state["cr"]]
@@ -650,8 +660,13 @@ class Game:
     #  presentation (runs everywhere, also on clients)
     # ------------------------------------------------------------------
     def present_events(self, events):
+        me = self.progress_id()
         for ev in events:
             t = ev.get("t")
+            if me is not None and t in ("pick", "heal") and ev.get("id") == me:
+                self.match_stats["crates"] += 1
+            if me is not None and t == "kill" and ev.get("k") == me and ev.get("v") != me:
+                self.match_stats["kills"] += 1
             if t == "kill":
                 self.killfeed.append((ev["k"], ev["v"], ev.get("w"), self.now))
                 self.killfeed = self.killfeed[-5:]
@@ -753,6 +768,10 @@ class Game:
             tank = self.find_tank(player_id)
             if tank is not None:
                 tank.name = name
+        for player_id, inputs in list(self.network.inputs.items()):
+            tank = self.find_tank(player_id)
+            if tank is not None and inputs.get("paint") in progress.PAINT_IDS:   # only paints we know
+                tank.paint = inputs["paint"]
 
     # ------------------------------------------------------------------
     #  one frame
@@ -787,6 +806,8 @@ class Game:
                 if self.frame % 6 == 0:
                     self.network.send_phone_status(self.phone_statuses())
             self.present_events(self.events)
+        if self.phase == "over" and self.reward is None:
+            self.give_reward()
         if self.phase == "countdown":
             left = 3 - (self.now - self.phase_started) // 1000
             if left > 0 and left != getattr(self, "_last_count", None):
@@ -812,9 +833,38 @@ class Game:
         self.update_camera()
 
     def leave(self, message=None):
+        me = self.progress_id()
+        mine = self.find_tank(me) if me is not None else None
+        if (self.reward is None and self.rules == "br" and self.phase == "playing"
+                and mine is not None and not mine.alive):
+            self.give_reward()                  # out of a Battleground: the match still counts
         self.running = False
         self.result = ("menu", message)
         self.close()
+
+    # ------------------------------------------------------------------
+    #  progression (part4_ui/progress.py): XP, levels, paints, daily challenge
+    # ------------------------------------------------------------------
+    def progress_id(self):
+        """The player at THIS screen who earns XP (None for the menu's bot battle)."""
+        if self.mode == "demo":
+            return None
+        return self.my_id if self.mode == "join" else 1
+
+    def my_paint(self):
+        return progress.get(self.prefs)["paint"]
+
+    def give_reward(self):
+        me = self.progress_id()
+        if me is None:
+            self.reward = {}
+            return
+        if self.rules == "tdm":
+            won = self.win_team is not None and self.win_team == team_of(me)
+        else:
+            won = self.winner == me
+        self.reward = progress.award(self.prefs, self.match_stats["kills"], self.match_stats["crates"], won)
+        save_prefs(self.prefs)
 
     def online_room_code(self):
         """5-digit code of the online room we're in (host or joiner), else None."""

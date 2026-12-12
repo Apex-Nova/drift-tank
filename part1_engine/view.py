@@ -193,6 +193,9 @@ def build_slices(parts, size=48):
                     x1 -= (z - p.get("taper_from", p["z0"]) + 1) * p["taper"]
                 rect = pygame.Rect(c + x0, c + y0, max(1, round(x1 - x0)), y1 - y0)
                 pygame.draw.rect(s, color, rect)
+                for band_z, band_color in p.get("bands", ()):   # coloured lines around the part's sides
+                    if z == band_z:
+                        pygame.draw.rect(s, shade(band_color, 0.8 + 0.2 * t), rect, 1)
                 if is_top:
                     # light from the top-left: bright top-left edge, dark bottom-right edge
                     pygame.draw.line(s, shade(base, 1.25), rect.topleft, (rect.right - 1, rect.top))
