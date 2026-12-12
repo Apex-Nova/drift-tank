@@ -106,9 +106,9 @@ def make_covers(app, map_id="canyon", seed=4242):
     port = pygame.transform.scale(render(10, -100, 2.2).subsurface((380, 0, 480, 720)), (800, 1200))
     shade(port, True, 0.42)
     draw_logo(port, (400, 230), 0, 1.9, tagline=False)
-    sq = pygame.transform.scale(render(5, -45, 2.6).subsurface((280, 0, 720, 720)), (800, 800))
+    sq = pygame.transform.scale(render(5, -85, 2.6).subsurface((280, 0, 720, 720)), (800, 800))
     shade(sq, True, 0.42)
-    draw_logo(sq, (400, 180), 0, 1.55, tagline=False)
+    draw_logo(sq, (480, 290), 0, 1.35, tagline=False)   # below and right of the store label (top-left)
     pygame.image.save(land, OUT + "cover_landscape_1920x1080.png")
     pygame.image.save(port, OUT + "cover_portrait_800x1200.png")
     pygame.image.save(sq, OUT + "cover_square_800x800.png")
@@ -151,7 +151,7 @@ def action_score(app, map_id, seed):
             last = Vector2(me.pos)
     kills = sum(g.scoreboard.kills.values()) - before
     g.close()
-    return kills * 3 + g.scoreboard.kills.get(1, 0) * 4 + moved / 400
+    return kills * 6 + g.scoreboard.kills.get(1, 0) * 6 + moved / 800     # fights matter most
 
 
 def make_videos(app, land_cover, port_cover, map_id, seed):
@@ -169,10 +169,14 @@ def make_videos(app, land_cover, port_cover, map_id, seed):
     for _ in range(30 * 18):
         step()
         step()                                 # 60 updates a second, 30 video frames a second
+        dice = random.getstate()               # drawing must not change the match we picked
         g.draw(full)                           # landscape: the game as players see it
         renderer.draw_world(g, world)          # portrait: the world only (the HUD is made for 16:9)
+        random.setstate(dice)
         land.stdin.write(pygame.image.tobytes(pygame.transform.scale(full, (1920, 1080)), "RGB"))
-        crop = world.subsurface((400, 0, 480, 720))
+        me = g.find_tank(1)                    # portrait: a 480 px wide slice that keeps P1 in it
+        x = g.camera.to_view(me.pos.x, me.pos.y)[0] * g.camera.zoom if me is not None else 640
+        crop = world.subsurface((max(0, min(800, round(x - 240))), 0, 480, 720))
         port.stdin.write(pygame.image.tobytes(pygame.transform.scale(crop, (1080, 1620)), "RGB"))
     for p in (land, port):
         p.stdin.close()
@@ -187,7 +191,7 @@ if __name__ == "__main__":
     app = App()
     land_cover, port_cover = make_covers(app)
     # try a few matches and record the one with the most action
-    tries = [(m, seed) for m in ("valley", "canyon", "frost", "scrap") for seed in (11, 23, 37)]
+    tries = [(m, seed) for m in ("valley", "canyon", "frost", "scrap") for seed in (11, 23, 37, 51, 67, 83)]
     scored = sorted(((action_score(app, m, seed), m, seed) for m, seed in tries), reverse=True)
     print("best matches:", [(round(sc, 1), m, seed) for sc, m, seed in scored[:3]])
     make_videos(app, land_cover, port_cover, scored[0][1], scored[0][2])
